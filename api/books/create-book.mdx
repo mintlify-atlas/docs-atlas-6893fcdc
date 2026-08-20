@@ -1,0 +1,147 @@
+---
+title: "POST /api/libraries/{libraryId}/books — Add a Book to a Library"
+sidebarTitle: "POST /books"
+description: "Add a new Book to a library. Returns 201 Created with the new Book object, or 404 Not Found if the parent library does not exist."
+---
+
+This endpoint adds a new book to the library identified by `{libraryId}`. Because books are always scoped to a parent library, the library must exist before a book can be added to it. The book's `libraryId` field is automatically set to the value of the `{libraryId}` path parameter by the controller — any `libraryId` value supplied in the request body is ignored and overridden.
+
+## Endpoint
+
+| | |
+|---|---|
+| **Method** | `POST` |
+| **Path** | `api/libraries/{libraryId}/books` |
+
+## Path Parameters
+
+<ParamField path="libraryId" type="integer" required>
+  The integer ID of the library to add the new book to. The library must already exist.
+</ParamField>
+
+## Request Body
+
+Send a JSON object using the `BookForm` DTO shape. Only `name` is required for a well-formed book; `category` is optional but recommended.
+
+<ParamField body="name" type="string" required>
+  The title of the book to add (e.g., `"The Norton Anthology of English Literature"`).
+</ParamField>
+
+<ParamField body="category" type="string">
+  The genre or category of the book (e.g., `"Anthology"`, `"Thriller"`). Optional.
+</ParamField>
+
+### BookForm DTO Reference
+
+The request body is deserialized into the following C# DTO. All JSON property names are lower-camel-case, enforced via `[JsonProperty]` attributes from `Newtonsoft.Json`:
+
+```csharp
+public class BookForm
+{
+    [JsonProperty("id")]        public int Id { get; set; }
+    [JsonProperty("name")]      public string Name { get; set; }
+    [JsonProperty("category")]  public string Category { get; set; }
+    [JsonProperty("libraryId")] public int LibraryId { get; set; }
+}
+```
+
+> **Note:** The `id` field in the request body is ignored — the database assigns the ID on insert. The `libraryId` field in the body is overridden by the `{libraryId}` path parameter.
+
+### Example Request Body
+
+```json
+{
+  "name": "The Norton Anthology of English Literature",
+  "category": "Anthology"
+}
+```
+
+## Example Request
+
+```bash
+curl -X POST https://localhost:7098/api/libraries/5/books \
+  -H "Content-Type: application/json" \
+  -d '{"name": "The Norton Anthology of English Literature", "category": "Anthology"}'
+```
+
+## Responses
+
+<Note>
+  The success status code for this endpoint is **201 Created**, not 200 OK. This intentionally distinguishes a resource-creation operation from a retrieval operation. Clients and tests must assert `201`, not `200`.
+</Note>
+
+### 201 Created
+
+Returned when the library exists and the book is successfully persisted. The response body is the newly created Book object, including the database-assigned `id` and the resolved `libraryId`.
+
+**Response fields:**
+
+<ResponseField name="id" type="integer">
+  The auto-generated primary key assigned to the new book by the database.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The title of the book, as supplied in the request body.
+</ResponseField>
+
+<ResponseField name="category" type="string">
+  The genre or category of the book, as supplied in the request body.
+</ResponseField>
+
+<ResponseField name="libraryId" type="integer">
+  The ID of the library the book was added to. Always equal to the `{libraryId}` path parameter, regardless of what was sent in the request body.
+</ResponseField>
+
+**Example 201 response:**
+
+```json
+{ "id": 3, "name": "The Norton Anthology of English Literature", "category": "Anthology", "libraryId": 5 }
+```
+
+### 404 Not Found
+
+Returned when no library with the given `libraryId` exists. The book is not persisted. No response body is required.
+
+## Implementation Note
+
+The `BooksController` action stub for this endpoint must perform the following steps:
+
+1. Call `ILibrariesService.Get` with `libraryId` to confirm the parent library exists.
+2. If the library is not found, return `404 Not Found` immediately.
+3. Set `book.LibraryId = libraryId` on the deserialized `BookForm`/`Book` object, overriding any value that arrived in the request body.
+4. Call `IBooksService.Add(book)` to persist the new book to the database.
+5. Return `StatusCode(201, book)` or `Created(locationUri, book)` with the saved book in the response body.
+
+**Service method signature** (from `IBooksService`):
+
+```csharp
+Task<Book> Add(Book book);
+```
+
+The backing implementation should add the book entity to `LibraryContext.Books`, call `SaveChangesAsync()`, and return the tracked entity (which will now carry the database-assigned `Id`).
+
+## Integration Test
+
+The integration test `TestAddBook_Ok_GetBook_NotFound` (in `LibraryService.Integration.Test/IntegrationTest.cs`) validates both observable outcomes of this endpoint:
+
+| Scenario | Input | Expected status |
+|---|---|---|
+| Library exists (ID 1) | Valid `BookForm` with `Name = "Test book 1"` | `201 Created` |
+| Library does not exist (ID 100) | Valid `BookForm` with `Name = "Test book 2"` | `404 Not Found` |
+
+```csharp
+// Excerpt from TestAddBook_Ok_GetBook_NotFound
+var bookForm = new BookForm { Name = "Test book 1" };
+
+var response1 = await Client.PostAsync($"/api/libraries/1/books",
+    new StringContent(JsonConvert.SerializeObject(bookForm), Encoding.UTF8, "application/json"));
+
+response1.StatusCode.Should().BeEquivalentTo(StatusCodes.Status201Created);
+
+bookForm = new BookForm { Name = "Test book 2" };
+
+var response2 = await Client.PostAsync($"/api/libraries/100/books",
+    new StringContent(JsonConvert.SerializeObject(bookForm), Encoding.UTF8, "application/json"));
+
+response2.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
+```

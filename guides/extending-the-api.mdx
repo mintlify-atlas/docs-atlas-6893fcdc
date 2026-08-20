@@ -1,0 +1,374 @@
+---
+title: "Extend LibraryService API with New Endpoints"
+sidebarTitle: "Extending the API"
+description: "Learn how to complete the stub methods and add new endpoints to LibraryService API by following the existing controller and service patterns."
+---
+
+LibraryService API ships with a number of **intentional stub methods** — service methods and controller actions whose bodies contain only `throw new NotImplementedException()`. These stubs exist as a challenge exercise: the integration tests describe exactly what each endpoint must do, and your task is to fill in the implementations. This guide walks through every stub, shows the completed code, and then demonstrates the full pattern for adding a brand-new resource endpoint from scratch.
+
+## Completing Stub Methods
+
+<Steps>
+  <Step title="Implement BooksService.Get">
+    **Stub** (in `HackerRank1/Services/BookService.cs`):
+
+    ```csharp
+    public async Task<IEnumerable<Book>> Get(int libraryId, int[] ids)
+    {
+        // Complete the implementation
+        throw new NotImplementedException();
+    }
+    ```
+
+    **Completed implementation** — filter by `LibraryId` and optionally by a list of book IDs:
+
+    ```csharp
+    public async Task<IEnumerable<Book>> Get(int libraryId, int[] ids)
+    {
+        return await _libraryContext.Books
+            .Where(b => b.LibraryId == libraryId
+                        && (ids == null || !ids.Any() || ids.Contains(b.Id)))
+            .ToListAsync();
+    }
+    ```
+
+    The `_libraryContext` field is injected via the constructor — `BooksService(LibraryContext libraryContext)` — which EF Core resolves from the DI container registered in `Startup.ConfigureServices`.
+  </Step>
+
+  <Step title="Implement BooksService.Add">
+    **Stub**:
+
+    ```csharp
+    public async Task<Book> Add(Book book)
+    {
+        // Complete the implementation
+        throw new NotImplementedException();
+    }
+    ```
+
+    **Completed implementation** — persist the entity and return it with its generated `Id`:
+
+    ```csharp
+    public async Task<Book> Add(Book book)
+    {
+        await _libraryContext.Books.AddAsync(book);
+        await _libraryContext.SaveChangesAsync();
+        return book;
+    }
+    ```
+
+    After `SaveChangesAsync()`, EF Core populates `book.Id` with the value assigned by the database, so the caller receives the fully hydrated entity.
+  </Step>
+
+  <Step title="Implement BooksService.Delete">
+    **Stub**:
+
+    ```csharp
+    public async Task<bool> Delete(Book book)
+    {
+        // Complete the implementation
+        throw new NotImplementedException();
+    }
+    ```
+
+    **Completed implementation** — remove the tracked entity and commit:
+
+    ```csharp
+    public async Task<bool> Delete(Book book)
+    {
+        _libraryContext.Books.Remove(book);
+        await _libraryContext.SaveChangesAsync();
+        return true;
+    }
+    ```
+
+    Note that `Remove` is synchronous — it marks the entity as `Deleted` in the change tracker. The actual `DELETE` SQL is issued only when `SaveChangesAsync()` is called.
+  </Step>
+
+  <Step title="Implement LibrariesService.Delete">
+    **Stub** (in `HackerRank1/Services/LibraryService.cs`):
+
+    ```csharp
+    public async Task<bool> Delete(Library library)
+    {
+        // Complete the implementation
+        throw new NotImplementedException();
+    }
+    ```
+
+    **Completed implementation** — follows the exact same pattern as `BooksService.Delete`:
+
+    ```csharp
+    public async Task<bool> Delete(Library library)
+    {
+        _libraryContext.Libraries.Remove(library);
+        await _libraryContext.SaveChangesAsync();
+        return true;
+    }
+    ```
+  </Step>
+
+  <Step title="Implement BooksController actions">
+    The `BooksController` class (at `api/libraries/{libraryId}/books`) ships with only its constructor — the GET and POST actions must be added.
+
+    **Existing stub class** (in `HackerRank1/Controllers/BooksController.cs`):
+
+    ```csharp
+    [ApiController]
+    [Route("api/libraries/{libraryId}/[controller]")]
+    public class BooksController : ControllerBase
+    {
+        private readonly ILibrariesService _librariesService;
+        private readonly IBooksService _booksService;
+
+        public BooksController(IBooksService booksService, ILibrariesService librariesService)
+        {
+            _librariesService = librariesService;
+            _booksService = booksService;
+        }
+
+        // Implement the functionalities below
+    }
+    ```
+
+    **Completed GET action** — returns all books for a library, or 404 if the library does not exist:
+
+    ```csharp
+    [HttpGet]
+    public async Task<IActionResult> GetBooks(int libraryId)
+    {
+        var library = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+        if (library == null)
+            return NotFound();
+
+        var books = await _booksService.Get(libraryId, null);
+        return Ok(books);
+    }
+    ```
+
+    **Completed POST action** — adds a book to a library and returns 201 Created, or 404 if the library does not exist:
+
+    ```csharp
+    [HttpPost]
+    public async Task<IActionResult> AddBook(int libraryId, Book book)
+    {
+        var library = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+        if (library == null)
+            return NotFound();
+
+        book.LibraryId = libraryId;
+        var created = await _booksService.Add(book);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+    ```
+  </Step>
+
+  <Step title="Implement LibrariesController DELETE">
+    The `LibrariesController` comment reads `// Implement the DELETE method below`. Model the implementation on the existing `Update` action — look up the resource first, return 404 if absent, otherwise perform the operation and return 204:
+
+    **Existing Update pattern** (for reference):
+
+    ```csharp
+    [HttpPut("{libraryId}")]
+    public async Task<IActionResult> Update(int libraryId, Library library)
+    {
+        var existingLibrary = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+        if (existingLibrary == null)
+            return NotFound();
+
+        await _librariesService.Update(library);
+        return NoContent();
+    }
+    ```
+
+    **Completed DELETE action**:
+
+    ```csharp
+    [HttpDelete("{libraryId}")]
+    public async Task<IActionResult> Delete(int libraryId)
+    {
+        var existingLibrary = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+        if (existingLibrary == null)
+            return NotFound();
+
+        await _librariesService.Delete(existingLibrary);
+        return NoContent();
+    }
+    ```
+  </Step>
+</Steps>
+
+## Adding a New Resource Endpoint
+
+Once you are comfortable with the existing patterns, follow these steps to add a completely new resource (for example, `Author`) to the API:
+
+1. **Add the entity class and `DbSet<T>` to `LibraryContext`**
+
+   Open `HackerRank1/Data/LibraryContext.cs` and add your new entity alongside `Library` and `Book`. Decorate the primary key with `[Key]`:
+
+   ```csharp
+   public class Author
+   {
+       [Key]
+       public int Id { get; set; }
+       public string Name { get; set; }
+       public int LibraryId { get; set; }
+       public virtual Library Library { get; set; }
+   }
+
+   // Inside LibraryContext:
+   public DbSet<Author> Authors { get; set; }
+   ```
+
+2. **Define the service interface with async CRUD methods**
+
+   Declare an interface in `HackerRank1/Services/` that mirrors `ILibrariesService` or `IBooksService`:
+
+   ```csharp
+   public interface IAuthorsService
+   {
+       Task<IEnumerable<Author>> Get(int libraryId, int[] ids);
+       Task<Author> Add(Author author);
+       Task<Author> Update(Author author);
+       Task<bool> Delete(Author author);
+   }
+   ```
+
+3. **Implement the service class using `LibraryContext`**
+
+   Create `AuthorsService` in the same file or a new one, injecting `LibraryContext` through the constructor — exactly as `BooksService` does:
+
+   ```csharp
+   public class AuthorsService : IAuthorsService
+   {
+       private readonly LibraryContext _libraryContext;
+
+       public AuthorsService(LibraryContext libraryContext)
+       {
+           _libraryContext = libraryContext;
+       }
+
+       public async Task<IEnumerable<Author>> Get(int libraryId, int[] ids)
+       {
+           return await _libraryContext.Authors
+               .Where(a => a.LibraryId == libraryId
+                           && (ids == null || !ids.Any() || ids.Contains(a.Id)))
+               .ToListAsync();
+       }
+
+       public async Task<Author> Add(Author author)
+       {
+           await _libraryContext.Authors.AddAsync(author);
+           await _libraryContext.SaveChangesAsync();
+           return author;
+       }
+
+       // Update and Delete follow the same pattern shown above
+   }
+   ```
+
+4. **Register the new service in `Startup.ConfigureServices`**
+
+   Open `HackerRank1/Startup.cs` and add a `AddTransient` registration alongside the existing ones:
+
+   ```csharp
+   public void ConfigureServices(IServiceCollection services)
+   {
+       services.AddTransient<ILibrariesService, LibrariesService>();
+       services.AddTransient<IBooksService, BooksService>();
+       services.AddTransient<IAuthorsService, AuthorsService>(); // new
+
+       services.AddDbContext<LibraryContext>(options =>
+           options.UseInMemoryDatabase("librarydb"));
+       services.AddControllers();
+       // ... Swagger registration unchanged
+   }
+   ```
+
+5. **Create a controller with `[ApiController]` and `[Route]` attributes**
+
+   Add a new file `HackerRank1/Controllers/AuthorsController.cs`. Derive from `ControllerBase` and set the route to nest under libraries:
+
+   ```csharp
+   [ApiController]
+   [Route("api/libraries/{libraryId}/[controller]")]
+   public class AuthorsController : ControllerBase
+   {
+       // Constructor and actions go here
+   }
+   ```
+
+6. **Inject the service via constructor**
+
+   Declare a private readonly field and accept the service through the constructor — ASP.NET Core's DI container will resolve it automatically:
+
+   ```csharp
+   private readonly IAuthorsService _authorsService;
+   private readonly ILibrariesService _librariesService;
+
+   public AuthorsController(IAuthorsService authorsService, ILibrariesService librariesService)
+   {
+       _authorsService = authorsService;
+       _librariesService = librariesService;
+   }
+   ```
+
+7. **Add action methods returning `IActionResult`**
+
+   Decorate each action with the appropriate HTTP verb attribute and return the correct status codes (see the table below):
+
+   ```csharp
+   [HttpGet]
+   public async Task<IActionResult> GetAuthors(int libraryId)
+   {
+       var library = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+       if (library == null)
+           return NotFound();
+
+       var authors = await _authorsService.Get(libraryId, null);
+       return Ok(authors);
+   }
+
+   [HttpPost]
+   public async Task<IActionResult> AddAuthor(int libraryId, Author author)
+   {
+       var library = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+       if (library == null)
+           return NotFound();
+
+       author.LibraryId = libraryId;
+       var created = await _authorsService.Add(author);
+       return StatusCode(StatusCodes.Status201Created, created);
+   }
+
+   [HttpDelete("{authorId}")]
+   public async Task<IActionResult> DeleteAuthor(int libraryId, int authorId)
+   {
+       var library = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+       if (library == null)
+           return NotFound();
+
+       var authors = await _authorsService.Get(libraryId, new[] { authorId });
+       var author = authors.FirstOrDefault();
+       if (author == null)
+           return NotFound();
+
+       await _authorsService.Delete(author);
+       return NoContent();
+   }
+   ```
+
+## Response Code Conventions
+
+All controllers in LibraryService API follow a consistent set of HTTP status codes. Adhere to the same conventions when adding new endpoints:
+
+| Status Code | When to use |
+|-------------|-------------|
+| **200 OK** | Successful GET — the response body contains the requested resource(s) |
+| **201 Created** | Successful POST — a new resource was created; the response body contains the created entity |
+| **204 No Content** | Successful DELETE or PUT — the operation succeeded but there is nothing meaningful to return in the body |
+| **404 Not Found** | The resource identified by the given ID does not exist in the database |
+
+<Tip>
+  Run `dotnet test` after every change to make sure the integration tests still pass. The three existing tests in `IntegrationTests.cs` act as a regression safety net — a failing test immediately tells you which HTTP contract you have broken and exactly what status code was returned versus what was expected.
+</Tip>

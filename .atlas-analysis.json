@@ -1,0 +1,88 @@
+{
+  "projectType": "api-service",
+  "projectName": "LibraryService API",
+  "projectDescription": "An ASP.NET Core 6 Web API for managing libraries and their books, with CRUD endpoints for libraries and books backed by an in-memory Entity Framework Core database.",
+  "theme": "luma",
+  "primaryColor": "#2563EB",
+  "lightColor": "#DBEAFE",
+  "darkColor": "#1E3A8A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/data-models",
+              "concepts/architecture",
+              "concepts/dependency-injection"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/running-locally",
+              "guides/running-tests",
+              "guides/extending-the-api"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Libraries",
+            "pages": [
+              "api/libraries/get-all-libraries",
+              "api/libraries/get-library",
+              "api/libraries/create-library",
+              "api/libraries/update-library",
+              "api/libraries/delete-library"
+            ]
+          },
+          {
+            "group": "Books",
+            "pages": [
+              "api/books/get-books",
+              "api/books/create-book"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "RESTful CRUD operations for library resources",
+    "Nested book management scoped under a parent library",
+    "In-memory Entity Framework Core database for zero-configuration setup",
+    "Swagger / OpenAPI UI bundled in development mode",
+    "Dependency Injection wired via ASP.NET Core service container",
+    "Integration test suite using xUnit and WebApplicationFactory"
+  ],
+  "publicApiSurface": [
+    "GET /api/libraries",
+    "GET /api/libraries/{libraryId}",
+    "POST /api/libraries",
+    "PUT /api/libraries/{libraryId}",
+    "DELETE /api/libraries/{libraryId}",
+    "GET /api/libraries/{libraryId}/books",
+    "POST /api/libraries/{libraryId}/books",
+    "ILibrariesService.Get(int[] ids)",
+    "ILibrariesService.Add(Library library)",
+    "ILibrariesService.Update(Library library)",
+    "ILibrariesService.Delete(Library library)",
+    "IBooksService.Get(int libraryId, int[] ids)",
+    "IBooksService.Add(Book book)",
+    "IBooksService.Update(Book book)",
+    "IBooksService.Delete(Book book)"
+  ]
+}

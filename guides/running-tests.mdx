@@ -1,0 +1,160 @@
+---
+title: "Run the LibraryService Integration Test Suite"
+sidebarTitle: "Running Tests"
+description: "Execute LibraryService API's xUnit integration tests using WebApplicationFactory and an in-memory SQLite database — covering books and libraries endpoints."
+---
+
+The `LibraryService.Integration.Test` project contains a suite of xUnit integration tests that exercise the full HTTP stack of LibraryService API. Each test class uses `WebApplicationFactory<Program>` to spin up a real, in-process ASP.NET Core server — no network port is allocated and no external process is needed. The production EF Core `InMemory` provider is replaced at test startup with a **SQLite in-memory database**, giving tests a relational engine with full schema support. The three test cases cover adding books to libraries, listing books, and deleting libraries with cascading verification.
+
+## Running the Tests
+
+<Steps>
+  <Step title="Restore and build the solution">
+    From the repository root, ensure all NuGet packages are restored and the solution compiles cleanly:
+
+    ```bash
+    dotnet restore && dotnet build
+    ```
+
+    Both the `HackerRank1` API project and the `LibraryService.Integration.Test` project must build without errors before the tests can run.
+  </Step>
+
+  <Step title="Run all tests">
+    Execute the full test suite with xUnit output logging and a results directory:
+
+    ```bash
+    dotnet test --logger xunit --results-directory ./reports/
+    ```
+
+    The `--logger xunit` flag emits xUnit-compatible XML output. The `--results-directory` flag controls where those files land. You will see per-test pass/fail results in the terminal as they complete.
+  </Step>
+
+  <Step title="Review the test report">
+    XML test result files are written to `./reports/` relative to the repository root. Open them in any xUnit-compatible viewer (for example, the **Test Explorer** in Visual Studio or Rider, or a CI pipeline artifact viewer) to inspect individual test outcomes, durations, and failure messages.
+
+    ```bash
+    ls ./reports/
+    ```
+  </Step>
+</Steps>
+
+## What the Tests Cover
+
+| Test | Description |
+|------|-------------|
+| `TestAddBook_Ok_GetBook_NotFound` | POSTs a `BookForm` to `/api/libraries/1/books` on a seeded, real library — expects HTTP **201 Created**. POSTs a second book to `/api/libraries/100/books` (a library that does not exist) — expects HTTP **404 Not Found**. |
+| `TestGetBooks_Ok_NotFound` | GETs `/api/libraries/2/books` for a library with zero books — expects **200 OK** and an empty JSON array. GETs `/api/libraries/1/books` after seeding two books there — expects **200 OK** and a list with `Count == 2`. GETs `/api/libraries/31232/books` for a non-existent library — expects **404 Not Found**. |
+| `TestDeleteLibrary` | Creates a library, POSTs a book to it (asserts **201**), DELETEs the library at `/api/libraries/1` (asserts **204 No Content**), then verifies that a subsequent GET of its books returns **404**, and that a second DELETE of the same library also returns **404**. |
+
+## Test Infrastructure
+
+### `WebApplicationFactory<Program>` — in-process hosting
+
+`WebApplicationFactory<Program>` (from `Microsoft.AspNetCore.Mvc.Testing`) boots the full ASP.NET Core middleware pipeline inside the test process. There is no real HTTP listener; the `HttpClient` returned by `CreateClient()` dispatches requests directly into the pipeline through an in-memory transport. This means every middleware, every service registration, and every controller registered in `Startup` is exercised exactly as it would be in production.
+
+### Constructor: wiring the SQLite in-memory database
+
+The `IntegrationTests` constructor replaces the production `LibraryContext` (which uses EF Core InMemory) with a SQLite in-memory instance, opens the connection, and ensures the schema is created before any test runs:
+
+```csharp
+public IntegrationTests(WebApplicationFactory<Program> factory)
+{
+    _factory = factory;
+    context = new LibraryContext(new DbContextOptionsBuilder<LibraryContext>()
+                .UseSqlite("DataSource=:memory:")
+                .EnableSensitiveDataLogging()
+                .Options);
+    Client = _factory.WithWebHostBuilder(builder =>
+        builder.UseStartup<Startup>()
+        .ConfigureServices(services =>
+        {
+            services.RemoveAll(typeof(LibraryContext));
+            services.AddSingleton(context);
+
+            context.Database.OpenConnection();
+            context.Database.EnsureCreated();
+
+            context.SaveChanges();
+
+            // Clear local context cache
+            foreach (var entity in context.ChangeTracker.Entries().ToList())
+            {
+                entity.State = EntityState.Detached;
+            }
+        })
+    ).CreateClient();
+}
+```
+
+Key points:
+
+- `services.RemoveAll(typeof(LibraryContext))` removes the production in-memory DB registration.
+- `services.AddSingleton(context)` registers the SQLite-backed context as a singleton so the same connection is shared across the lifetime of one test class instance.
+- `context.Database.OpenConnection()` keeps the SQLite `:memory:` connection alive — if it were closed and reopened, the schema and all data would be lost.
+- `context.Database.EnsureCreated()` applies the EF Core model to create the `Libraries` and `Books` tables.
+
+### `SeedLibrary()` helper
+
+Seeds four `Library` records directly via the `LibraryContext` before a test body makes any HTTP calls:
+
+```csharp
+private async Task SeedLibrary()
+{
+    var libraries = new List<Library>
+    {
+        new Library { Name = "Library Name 1", Location = "Location 1" },
+        new Library { Name = "Library Name 2", Location = "Location 2" },
+        new Library { Name = "Library Name 3", Location = "Location 3" },
+        new Library { Name = "Library Name 4", Location = "Location 4" }
+    };
+
+    await context.Libraries.AddRangeAsync(libraries);
+    await context.SaveChangesAsync();
+}
+```
+
+### `SeedBook()` helper
+
+Seeds a book by going **through the HTTP API** (POST), ensuring the full controller and service layers are exercised:
+
+```csharp
+private async Task SeedBook(string bookName, int libraryId)
+{
+    var bookForm = new BookForm { Name = bookName };
+    var response = await Client.PostAsync(
+        $"/api/libraries/{libraryId}/books",
+        new StringContent(
+            JsonConvert.SerializeObject(bookForm),
+            Encoding.UTF8,
+            "application/json"));
+}
+```
+
+### `HttpResponseExtensions.ReadBody<T>()`
+
+A convenience extension method in `LibraryService.Tests.Extensions` that deserialises a JSON response body in one line:
+
+```csharp
+public static class HttpResponseExtensions
+{
+    public static async Task<T> ReadBody<T>(this HttpResponseMessage response)
+    {
+        var content = await response.Content.ReadAsStringAsync();
+        return JsonConvert.DeserializeObject<T>(content);
+    }
+}
+```
+
+Usage example:
+
+```csharp
+var books = await response.ReadBody<IEnumerable<Book>>();
+```
+
+<Tip>
+  Each `IntegrationTests` class instance receives its **own fresh SQLite in-memory database** because the connection is opened inside the constructor. xUnit creates a new instance of the test class for every `[Fact]`, so tests are fully isolated — data written in one test never bleeds into another.
+</Tip>
+
+<Note>
+  The test project uses **FluentAssertions** (`v5.0.0`) for readable, expressive assertions such as `.Should().BeEquivalentTo(...)` and `.Should().Be(...)`. **xUnit** (`v2.9.3`) is the test runner and discovery framework. Both are declared as `PackageReference` entries in `LibraryService.Integration.Test.csproj`.
+</Note>

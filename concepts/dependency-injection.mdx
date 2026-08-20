@@ -1,0 +1,153 @@
+---
+title: "Dependency Injection in LibraryService API"
+sidebarTitle: "Dependency Injection"
+description: "LibraryService API uses ASP.NET Core's built-in DI container to wire controllers, services, and DbContext — learn the registration patterns used."
+---
+
+ASP.NET Core ships with a built-in Inversion of Control (IoC) container that automatically resolves and injects dependencies at request time — no third-party container required. LibraryService API relies on this container to wire together three categories of object: the **service interfaces** (`ILibrariesService`, `IBooksService`) and their implementations, the **EF Core DbContext** (`LibraryContext`), and the **controllers** themselves. Every dependency is declared in a constructor; the framework takes care of building the object graph.
+
+---
+
+## Service registration
+
+All registrations live in the `ConfigureServices` method in `Startup.cs`. The complete method as it appears in the source is:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    // Add support for Dependency Injection for internal services
+    services.AddTransient<ILibrariesService, LibrariesService>();
+    services.AddTransient<IBooksService,     BooksService>();
+
+    services.AddDbContext<LibraryContext>(options =>
+        options.UseInMemoryDatabase("librarydb"));
+
+    services.AddControllers();
+
+    services.AddSwaggerGen(c =>
+    {
+        c.SwaggerDoc("v1", new OpenApiInfo
+        {
+            Title       = "LibraryService API",
+            Version     = "v1",
+            Description = "A simple example ASP.NET Core Web API for LibraryService"
+        });
+    });
+}
+```
+
+The registrations break down as follows:
+
+| Registration | Lifetime | Purpose |
+| --- | --- | --- |
+| `ILibrariesService` → `LibrariesService` | **Transient** | New instance created every time the interface is resolved; handles library CRUD |
+| `IBooksService` → `BooksService` | **Transient** | New instance created every time the interface is resolved; handles book CRUD |
+| `LibraryContext` | **Scoped** (EF Core default) | Single `DbContext` instance shared within one HTTP request; disposed at request end |
+| Controllers | **N/A** | Discovered and registered automatically by `AddControllers()`; instantiated per request |
+
+### Why Transient for the services?
+
+`LibrariesService` and `BooksService` are **stateless** — they hold no mutable state of their own beyond the `LibraryContext` reference injected into them. Creating a new instance for every resolution is cheap and eliminates any risk of state leaking between requests. The `LibraryContext` they depend on is **Scoped** (the EF Core default for `AddDbContext`), which means all objects resolved within the same HTTP request share the same `DbContext` instance — exactly what EF Core's change tracker expects.
+
+<Tip>
+  If you write a new service that uses `LibraryContext` directly, register it with `AddScoped` rather than `AddTransient`. This ensures your service and the context share the same DI scope (i.e., the same HTTP request), preventing the anti-pattern of a shorter-lived object capturing a longer-lived `DbContext`.
+</Tip>
+
+---
+
+## Constructor injection
+
+ASP.NET Core resolves dependencies by inspecting a class's constructor at activation time. If a registered type is listed as a parameter, the container instantiates (or retrieves) it and passes it in automatically.
+
+### LibrariesController
+
+`LibrariesController` declares a single dependency on `ILibrariesService`. At request time the container resolves the registered `LibrariesService` and passes it in:
+
+```csharp
+public LibrariesController(ILibrariesService librariesService)
+{
+    _librariesService = librariesService;
+}
+```
+
+### BooksController
+
+`BooksController` depends on **both** service interfaces. The framework resolves each one independently and passes them together:
+
+```csharp
+public BooksController(IBooksService booksService, ILibrariesService librariesService)
+{
+    _librariesService = librariesService;
+    _booksService     = booksService;
+}
+```
+
+`BooksController` needs `ILibrariesService` in addition to `IBooksService` because book operations may need to verify that the parent library identified by the `{libraryId}` route parameter actually exists before operating on its books. Both dependencies are resolved by the container at request time without any manual instantiation.
+
+---
+
+## Adding a new service
+
+Follow these four steps to introduce an additional service into the DI pipeline:
+
+<Steps>
+  <Step title="Define an interface">
+    Create a public interface that declares the methods your service will expose. Keeping the contract in an interface lets you swap implementations and mock in tests.
+
+    ```csharp
+    public interface IReportsService
+    {
+        Task<LibrarySummary> GetSummary(int libraryId);
+    }
+    ```
+  </Step>
+  <Step title="Create an implementation class">
+    Write a concrete class that implements the interface. Declare any dependencies (such as `LibraryContext`) as constructor parameters — the container will inject them.
+
+    ```csharp
+    public class ReportsService : IReportsService
+    {
+        private readonly LibraryContext _libraryContext;
+
+        public ReportsService(LibraryContext libraryContext)
+        {
+            _libraryContext = libraryContext;
+        }
+
+        public async Task<LibrarySummary> GetSummary(int libraryId)
+        {
+            // implementation...
+        }
+    }
+    ```
+  </Step>
+  <Step title="Register in ConfigureServices">
+    Add the mapping inside `Startup.ConfigureServices` so the container knows which concrete type to provide when `IReportsService` is requested.
+
+    ```csharp
+    services.AddTransient<IReportsService, ReportsService>();
+    ```
+  </Step>
+  <Step title="Inject into a controller">
+    Add a constructor parameter of the interface type to any controller that needs it. The framework resolves it automatically — no manual `new` calls required.
+
+    ```csharp
+    public class ReportsController : ControllerBase
+    {
+        private readonly IReportsService _reportsService;
+
+        public ReportsController(IReportsService reportsService)
+        {
+            _reportsService = reportsService;
+        }
+
+        [HttpGet("{libraryId}/summary")]
+        public async Task<IActionResult> GetSummary(int libraryId)
+        {
+            var summary = await _reportsService.GetSummary(libraryId);
+            return Ok(summary);
+        }
+    }
+    ```
+  </Step>
+</Steps>

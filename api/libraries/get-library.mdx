@@ -1,0 +1,92 @@
+---
+title: "GET /api/libraries/{libraryId} — Get a Library by ID"
+sidebarTitle: "GET /api/libraries/{id}"
+description: "Fetch a single Library by its integer ID. Returns 200 OK with the Library object, or 404 Not Found if the ID does not exist."
+---
+
+This endpoint looks up a single library by its unique integer ID. The service filters the in-memory database for a record whose `Id` matches the supplied path parameter, then returns the first result. If no matching record is found, the controller responds with `404 Not Found`.
+
+## Endpoint
+
+| Property | Value                          |
+|----------|--------------------------------|
+| Method   | `GET`                          |
+| Path     | `/api/libraries/{libraryId}`   |
+| Auth     | None required                  |
+
+## Path Parameters
+
+<ParamField path="libraryId" type="integer" required>
+  The unique integer identifier of the library to retrieve. Must correspond to an existing record in the database.
+</ParamField>
+
+## Request
+
+### Example
+
+```bash
+curl https://localhost:7098/api/libraries/1
+```
+
+## Response
+
+### 200 OK
+
+Returns a single Library object when a record with the given `libraryId` exists.
+
+<ResponseField name="id" type="integer">
+  The auto-generated primary key of the library.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The display name of the library.
+</ResponseField>
+
+<ResponseField name="location" type="string">
+  The physical address or location description of the library.
+</ResponseField>
+
+#### Example response body
+
+```json
+{ "id": 1, "name": "Central Library", "location": "123 Main St, Springfield" }
+```
+
+### 404 Not Found
+
+Returned when no library with the supplied `libraryId` exists in the database. No response body is required.
+
+#### Example response body
+
+```json
+{}
+```
+
+## Service method
+
+The controller calls `ILibrariesService.Get(new[] { libraryId })` and selects the first result with `.FirstOrDefault()`. If the result is `null`, it returns a `404 Not Found` response:
+
+```csharp
+// LibrariesController.cs
+[HttpGet("{libraryId}")]
+public async Task<IActionResult> Get(int libraryId)
+{
+    var library = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+    if (library == null)
+        return NotFound();
+    return Ok(library);
+}
+```
+
+```csharp
+// LibraryService.cs — Get implementation
+public async Task<IEnumerable<Library>> Get(int[] ids)
+{
+    var projects = _libraryContext.Libraries.AsQueryable();
+
+    if (ids != null && ids.Any())
+        projects = projects.Where(x => ids.Contains(x.Id));
+
+    return await projects.ToListAsync();
+}
+```

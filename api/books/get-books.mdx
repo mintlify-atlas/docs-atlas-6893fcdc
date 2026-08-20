@@ -1,0 +1,118 @@
+---
+title: "GET /api/libraries/{libraryId}/books — List Books in a Library"
+sidebarTitle: "GET /books"
+description: "Retrieve all books belonging to a specific library. Returns 200 OK with a JSON array of Book objects, or 404 if the library does not exist."
+---
+
+Books in LibraryService are always scoped to a parent library — there is no global books collection. This endpoint retrieves every book that belongs to the library identified by `{libraryId}`. If the library exists but contains no books, the response is `200 OK` with an empty array. If no library with that ID exists, the service returns `404 Not Found`.
+
+## Endpoint
+
+| | |
+|---|---|
+| **Method** | `GET` |
+| **Path** | `api/libraries/{libraryId}/books` |
+
+## Path Parameters
+
+<ParamField path="libraryId" type="integer" required>
+  The integer ID of the parent library whose books should be retrieved.
+</ParamField>
+
+## Request Body
+
+None. This endpoint does not accept a request body.
+
+## Example Request
+
+```bash
+curl https://localhost:7098/api/libraries/5/books
+```
+
+## Responses
+
+### 200 OK
+
+Returned when the library exists. The response body is a JSON array of Book objects. The array may be empty (`[]`) if the library currently contains no books.
+
+<ResponseField name="id" type="integer">
+  The unique identifier of the book, auto-assigned by the database on creation.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The title of the book.
+</ResponseField>
+
+<ResponseField name="category" type="string">
+  The genre or category the book belongs to (e.g., `"Anthology"`, `"Thriller"`).
+</ResponseField>
+
+<ResponseField name="libraryId" type="integer">
+  The ID of the library this book belongs to. Always matches the `{libraryId}` path parameter used in the request.
+</ResponseField>
+
+**Example response — library with books:**
+
+```json
+[
+  { "id": 3, "name": "The Norton Anthology of English Literature", "category": "Anthology", "libraryId": 5 },
+  { "id": 10, "name": "Inception", "category": "Thriller", "libraryId": 5 }
+]
+```
+
+**Example response — library exists but has no books:**
+
+```json
+[]
+```
+
+### 404 Not Found
+
+Returned when no library with the given `libraryId` exists in the database. No response body is required.
+
+## Implementation Note
+
+The `BooksController` action stub for this endpoint must perform the following steps:
+
+1. Call `ILibrariesService.Get` with `libraryId` to confirm the parent library exists.
+2. If the library is not found, return `404 Not Found` immediately.
+3. Call `IBooksService.Get(libraryId, null)` to retrieve all books scoped to that library.
+4. Return `200 OK` with the resulting list.
+
+**Service method signature** (from `IBooksService`):
+
+```csharp
+Task<IEnumerable<Book>> Get(int libraryId, int[] ids);
+```
+
+`libraryId` scopes the query to a single library. The `ids` parameter can optionally filter results to a specific subset of book IDs; pass `null` to return all books for the library.
+
+The backing implementation queries `LibraryContext.Books`, filtering by `LibraryId` and, when `ids` is non-null, by the provided ID list.
+
+## Integration Test
+
+The integration test `TestGetBooks_Ok_NotFound` (in `LibraryService.Integration.Test/IntegrationTest.cs`) validates all three observable behaviours of this endpoint:
+
+| Scenario | Setup | Expected status | Expected body |
+|---|---|---|---|
+| Library exists, no books | Library seeded, no books added for library ID 2 | `200 OK` | `[]` (0 items) |
+| Library exists, has books | Two books seeded under library ID 1 | `200 OK` | Array with 2 items |
+| Library does not exist | No library seeded for ID 31232 | `404 Not Found` | — |
+
+```csharp
+// Excerpt from TestGetBooks_Ok_NotFound
+var response1 = await Client.GetAsync($"/api/libraries/2/books");
+response1.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
+var books = JsonConvert.DeserializeObject<IEnumerable<Book>>(
+    response1.Content.ReadAsStringAsync().Result).ToList();
+books.Count.Should().Be(0);
+
+var response2 = await Client.GetAsync($"/api/libraries/1/books");
+response2.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
+var books2 = JsonConvert.DeserializeObject<IEnumerable<Book>>(
+    response2.Content.ReadAsStringAsync().Result).ToList();
+books2.Count.Should().Be(2);
+
+var response3 = await Client.GetAsync($"/api/libraries/31232/books");
+response3.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
+```

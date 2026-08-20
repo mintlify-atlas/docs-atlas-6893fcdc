@@ -1,47 +1,166 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with LibraryService API in Minutes"
+sidebarTitle: "Quickstart"
+description: "Clone, build, and make your first request to LibraryService API in under five minutes using .NET 6 and curl."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+This guide walks you through cloning the LibraryService API repository, starting the service locally, and making real API calls against it. By the end you will have created a library, added a book to it, and retrieved the full book list — all from the command line.
 
 ## Prerequisites
 
-Before you begin, you must have:
+Before you begin, make sure you have the following installed:
 
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
+- **.NET 6 SDK** — download from [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/6.0)
+- **Git** — to clone the repository
+- **A terminal or HTTP client** — `curl`, [Postman](https://www.postman.com/), or the built-in Swagger UI all work
 
-## Get started
+## Steps
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Clone the repository">
+    Clone the project from GitHub and change into the repository root:
 
     ```bash
-    npm install your-package
+    git clone https://github.com/AlexVillegasC/LibrariesApiTest.git && cd LibrariesApiTest
     ```
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+
+  <Step title="Build the project">
+    Clean any stale artifacts, restore NuGet packages, and compile the solution:
 
     ```bash
-    your-cli init
+    dotnet clean && dotnet restore && dotnet build
     ```
+
+    A successful build prints `Build succeeded` with zero errors. All package references — including `Microsoft.EntityFrameworkCore.InMemory`, `Swashbuckle.AspNetCore`, and `Newtonsoft.Json` — are restored automatically.
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+
+  <Step title="Run the service">
+    Start the API with `dotnet run`, pointing to the `HackerRank1` project:
 
     ```bash
-    your-cli start
+    dotnet run --project HackerRank1
     ```
+
+    The service starts on two addresses:
+
+    - **HTTPS:** `https://localhost:7098`
+    - **HTTP:** `http://localhost:5219`
+
+    You will see output similar to:
+
+    ```bash
+    info: Microsoft.Hosting.Lifetime[14]
+          Now listening on: https://localhost:7098
+    info: Microsoft.Hosting.Lifetime[14]
+          Now listening on: http://localhost:5219
+    info: Microsoft.Hosting.Lifetime[0]
+          Application started. Press Ctrl+C to shut down.
+    ```
+
+    Leave this terminal running and open a new terminal for the next steps.
+  </Step>
+
+  <Step title="Open Swagger UI">
+    Navigate to the interactive API explorer in your browser:
+
+    ```
+    https://localhost:7098/swagger
+    ```
+
+    Swagger UI lists every available endpoint — `GET /api/libraries`, `POST /api/libraries`, `PUT /api/libraries/{libraryId}`, `DELETE /api/libraries/{libraryId}`, `POST /api/libraries/{libraryId}/books`, and `GET /api/libraries/{libraryId}/books` — and lets you send requests directly from the browser.
+  </Step>
+
+  <Step title="Create a library">
+    Use `curl` to `POST` a new library. The request body must include `name` and `location`:
+
+    ```bash
+    curl -X POST https://localhost:7098/api/libraries \
+      -H "Content-Type: application/json" \
+      -d '{"name": "Central Library", "location": "123 Main St"}'
+    ```
+
+    A successful response returns `200 OK` with the newly created library object, including the auto-assigned `id`:
+
+    ```json
+    {
+      "id": 1,
+      "name": "Central Library",
+      "location": "123 Main St"
+    }
+    ```
+
+    Note the `id` value — you will use it as `{libraryId}` in the next steps.
+  </Step>
+
+  <Step title="Add a book to the library">
+    Add a book to the library you just created. Books are posted to the nested `books` endpoint under the library's `id`:
+
+    ```bash
+    curl -X POST https://localhost:7098/api/libraries/1/books \
+      -H "Content-Type: application/json" \
+      -d '{"name": "The Great Gatsby", "category": "Fiction", "libraryId": 1}'
+    ```
+
+    On success the API returns `201 Created` with the book object:
+
+    ```json
+    {
+      "id": 1,
+      "name": "The Great Gatsby",
+      "category": "Fiction",
+      "libraryId": 1
+    }
+    ```
+
+    If the library with the given `{libraryId}` does not exist, the API returns `404 Not Found`.
+  </Step>
+
+  <Step title="List books in the library">
+    Retrieve all books that belong to library `1`:
+
+    ```bash
+    curl https://localhost:7098/api/libraries/1/books
+    ```
+
+    The API returns `200 OK` with a JSON array of every book in that library:
+
+    ```json
+    [
+      {
+        "id": 1,
+        "name": "The Great Gatsby",
+        "category": "Fiction",
+        "libraryId": 1
+      }
+    ]
+    ```
+
+    Add more books and repeat the request — they all appear in the array. If the library does not exist, the response is `404 Not Found`.
   </Step>
 </Steps>
 
 <Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+  Swagger UI at `/swagger` lets you try every endpoint interactively — fill in request bodies with the built-in form editor and inspect responses without writing any `curl` commands.
 </Tip>
+
+<Note>
+  The in-memory database starts **empty** on each run. Any libraries or books you create exist only for the lifetime of the running process — they are lost as soon as you press `Ctrl+C` to stop the server.
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card href="/api/libraries/get-all-libraries" icon="book" title="Libraries API">
+    Full reference for all library endpoints: GET all, GET by ID, POST, PUT, and DELETE.
+  </Card>
+  <Card href="/api/books/get-books" icon="bookmark" title="Books API">
+    Full reference for all book endpoints: POST a book to a library and GET all books for a library.
+  </Card>
+  <Card href="/concepts/data-models" icon="database" title="Data Models">
+    Understand the `Library` and `Book` entity schemas, their fields, and how the foreign-key relationship works.
+  </Card>
+  <Card href="/guides/running-tests" icon="flask" title="Running Tests">
+    Run the xUnit integration test suite with `WebApplicationFactory` to validate all endpoints locally.
+  </Card>
+</CardGroup>

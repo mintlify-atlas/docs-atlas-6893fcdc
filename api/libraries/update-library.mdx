@@ -1,0 +1,99 @@
+---
+title: "PUT /api/libraries/{libraryId} — Update a Library"
+sidebarTitle: "PUT /api/libraries/{id}"
+description: "Update the name and location fields of an existing Library by ID. Returns 204 No Content on success, or 404 Not Found if the library does not exist."
+---
+
+This endpoint replaces the `Name` and `Location` fields of the library identified by `{libraryId}`. The controller first verifies the library exists; if it does not, it returns `404 Not Found`. On success, `204 No Content` is returned with no response body.
+
+## Endpoint
+
+| Property | Value                         |
+|----------|-------------------------------|
+| Method   | `PUT`                         |
+| Path     | `/api/libraries/{libraryId}`  |
+| Auth     | None required                 |
+
+## Path Parameters
+
+<ParamField path="libraryId" type="integer" required>
+  The unique integer identifier of the library to update. Must correspond to an existing record in the database.
+</ParamField>
+
+## Request
+
+### Body
+
+<ParamField body="name" type="string">
+  The new display name for the library.
+</ParamField>
+
+<ParamField body="location" type="string">
+  The new physical address or location description for the library.
+</ParamField>
+
+#### Example request body
+
+```json
+{
+  "id": 1,
+  "name": "Updated Library Name",
+  "location": "789 New Address, Springfield"
+}
+```
+
+<Note>
+  The `id` field in the request body is used by the service layer to locate the record to update. The value should match the `{libraryId}` path parameter. The `Id` column itself is never changed.
+</Note>
+
+### Example
+
+```bash
+curl -X PUT https://localhost:7098/api/libraries/1 \
+  -H "Content-Type: application/json" \
+  -d '{"id": 1, "name": "Updated Library Name", "location": "789 New Address, Springfield"}'
+```
+
+## Response
+
+### 204 No Content
+
+The library was updated successfully. No response body is returned.
+
+### 404 Not Found
+
+No library with the supplied `libraryId` exists in the database. No response body is required.
+
+## Implementation notes
+
+The service fetches the **existing tracked entity** from the database using `SingleAsync`, copies only the `Name` and `Location` fields onto it, and then calls `SaveChangesAsync`. The `Id` is used solely for the lookup and is never overwritten.
+
+## Service method
+
+```csharp
+// LibrariesController.cs
+[HttpPut("{libraryId}")]
+public async Task<IActionResult> Update(int libraryId, Library library)
+{
+    var existingLibrary = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
+    if (existingLibrary == null)
+        return NotFound();
+
+    await _librariesService.Update(library);
+    return NoContent();
+}
+```
+
+```csharp
+// LibraryService.cs — Update implementation
+public async Task<Library> Update(Library library)
+{
+    var projectForChanges = await _libraryContext.Libraries.SingleAsync(x => x.Id == library.Id);
+    projectForChanges.Name = library.Name;
+    projectForChanges.Location = library.Location;
+
+    _libraryContext.Libraries.Update(projectForChanges);
+    await _libraryContext.SaveChangesAsync();
+    return library;
+}
+```

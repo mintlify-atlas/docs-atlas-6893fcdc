@@ -1,0 +1,83 @@
+---
+title: "GET /api/libraries — List All Libraries"
+sidebarTitle: "GET /api/libraries"
+description: "Retrieve the complete list of all libraries. Returns 200 OK with a JSON array of Library objects, or an empty array if none exist."
+---
+
+This endpoint returns every Library record currently stored in the in-memory database. Because the application uses an EF Core in-memory provider, the dataset is scoped to the lifetime of the running process — no records persist across restarts. If no libraries have been created yet, the response is an empty JSON array.
+
+## Endpoint
+
+| Property | Value             |
+|----------|-------------------|
+| Method   | `GET`             |
+| Path     | `/api/libraries`  |
+| Auth     | None required     |
+
+## Request
+
+No path parameters, query parameters, or request body are required.
+
+### Example
+
+```bash
+curl https://localhost:7098/api/libraries
+```
+
+## Response
+
+### 200 OK
+
+Returns a JSON array of Library objects. Each object contains the following fields:
+
+<ResponseField name="id" type="integer">
+  The auto-generated primary key assigned by the database when the library was created.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The display name of the library.
+</ResponseField>
+
+<ResponseField name="location" type="string">
+  The physical address or location description of the library.
+</ResponseField>
+
+#### Example response body
+
+```json
+[
+  { "id": 1, "name": "Central Library", "location": "123 Main St, Springfield" },
+  { "id": 2, "name": "Westside Branch", "location": "456 Oak Ave, Springfield" }
+]
+```
+
+<Note>
+  If no libraries exist, the endpoint still returns `200 OK` with an empty array `[]` rather than a 404.
+</Note>
+
+## Service method
+
+The controller delegates to `ILibrariesService.Get(int[] ids)`, passing `null` as the `ids` argument. When `ids` is `null`, the service returns the entire `Libraries` DbSet without any `WHERE` filter:
+
+```csharp
+// LibrariesController.cs
+[HttpGet]
+public async Task<IActionResult> GetAll()
+{
+    var libraries = await _librariesService.Get(null);
+    return Ok(libraries);
+}
+```
+
+```csharp
+// LibraryService.cs — Get implementation
+public async Task<IEnumerable<Library>> Get(int[] ids)
+{
+    var projects = _libraryContext.Libraries.AsQueryable();
+
+    if (ids != null && ids.Any())
+        projects = projects.Where(x => ids.Contains(x.Id));
+
+    return await projects.ToListAsync();
+}
+```

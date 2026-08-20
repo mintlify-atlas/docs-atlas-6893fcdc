@@ -1,0 +1,177 @@
+---
+title: "Run LibraryService API Locally on .NET 6"
+sidebarTitle: "Running Locally"
+description: "Step-by-step guide to cloning, building, and running LibraryService API on your local machine with .NET 6 SDK."
+---
+
+By the end of this guide you will have a fully running local instance of LibraryService API — an ASP.NET Core 6 Web API for managing libraries and books. You'll be able to explore every endpoint interactively through the built-in Swagger UI and send requests with curl or any HTTP client of your choice.
+
+## Prerequisites
+
+Before you begin, make sure the following tools are installed on your machine:
+
+- [**.NET 6 SDK**](https://dotnet.microsoft.com/download/dotnet/6.0) — the runtime and build toolchain required to compile and run the project
+- **Git** — to clone the repository
+- **Postman or curl** *(optional)* — for manually testing API endpoints outside of Swagger UI
+
+## Setup Steps
+
+<Steps>
+  <Step title="Clone the repository">
+    Clone the project from GitHub and change into the repository root:
+
+    ```bash
+    git clone https://github.com/AlexVillegasC/LibrariesApiTest.git
+    cd LibrariesApiTest
+    ```
+  </Step>
+
+  <Step title="Restore and build">
+    Clean any previous build artifacts, restore NuGet packages, and compile the solution:
+
+    ```bash
+    dotnet clean && dotnet restore && dotnet build
+    ```
+
+    A successful build will print `Build succeeded` with zero errors. NuGet packages — including `Microsoft.EntityFrameworkCore.InMemory`, `Swashbuckle.AspNetCore`, and `Newtonsoft.Json` — are downloaded automatically during restore.
+  </Step>
+
+  <Step title="Run the API">
+    Start the development server by targeting the `HackerRank1` project:
+
+    ```bash
+    dotnet run --project HackerRank1
+    ```
+
+    On first launch the EF Core in-memory database (`librarydb`) is created automatically — no database setup or migrations are required. You will see output similar to:
+
+    ```
+    Building...
+    info: Microsoft.Hosting.Lifetime[14]
+          Now listening on: https://localhost:7098
+    info: Microsoft.Hosting.Lifetime[14]
+          Now listening on: http://localhost:5219
+    info: Microsoft.Hosting.Lifetime[0]
+          Application started. Press Ctrl+C to shut down.
+    ```
+  </Step>
+
+  <Step title="Verify the API is running">
+    Open your browser and navigate to the Swagger UI:
+
+    - **HTTPS**: [https://localhost:7098/swagger](https://localhost:7098/swagger)
+    - **HTTP**: [http://localhost:5219/swagger](http://localhost:5219/swagger)
+
+    The interactive Swagger UI should load and list all available API endpoints. You can expand any endpoint, click **Try it out**, fill in the parameters, and execute real HTTP requests against the running server.
+
+    To do a quick sanity check with curl:
+
+    ```bash
+    curl -k https://localhost:7098/api/libraries
+    ```
+
+    An empty JSON array `[]` is the expected response when no libraries have been seeded yet.
+  </Step>
+</Steps>
+
+## Available URLs
+
+Once the server is running, the following URLs are accessible:
+
+| URL | Description |
+|-----|-------------|
+| `https://localhost:7098` | HTTPS endpoint (recommended) |
+| `http://localhost:5219` | HTTP endpoint |
+| `https://localhost:7098/swagger` | Swagger UI — available in Development mode only |
+
+## Environment Modes
+
+LibraryService API uses the standard `ASPNETCORE_ENVIRONMENT` variable to control runtime behaviour. The `HackerRank1` launch profile (defined in `Properties/launchSettings.json`) sets this to `Development` automatically whenever you run with `dotnet run`.
+
+In **Development** mode, `Startup.Configure` enables two additional middleware components:
+
+- **Developer Exception Page** — renders a detailed stack trace in the browser for unhandled exceptions instead of a generic 500 response.
+- **Swagger UI** at `/swagger` — auto-generated interactive API documentation powered by Swashbuckle.
+
+```csharp
+if (env.IsDevelopment())
+{
+    app.UseDeveloperExceptionPage();
+
+    // Enable middleware to serve generated Swagger as a JSON endpoint.
+    app.UseSwagger();
+
+    // Enable middleware to serve swagger-ui, specifying the Swagger JSON endpoint.
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "LibraryService API v1");
+    });
+}
+```
+
+In **Production** mode, both the developer exception page and Swagger UI are **disabled**. Setting `ASPNETCORE_ENVIRONMENT=Production` before running will replicate this behaviour locally.
+
+### Launch profiles
+
+The `launchSettings.json` file defines two profiles:
+
+| Profile | Application URL | Environment |
+|---------|----------------|-------------|
+| `HackerRank1` | `https://localhost:7098` / `http://localhost:5219` | `Development` |
+| `IIS Express` | `https://localhost:7098` / `http://localhost:5219` | `Development` |
+
+The full `launchSettings.json` for reference:
+
+```json
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "iisSettings": {
+    "windowsAuthentication": false,
+    "anonymousAuthentication": true,
+    "iisExpress": {
+      "applicationUrl": "http://localhost:27625",
+      "sslPort": 44318
+    }
+  },
+  "profiles": {
+    "HackerRank1": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "launchUrl": "swagger",
+      "applicationUrl": "https://localhost:7098;http://localhost:5219",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
+    "IIS Express": {
+      "commandName": "IISExpress",
+      "launchBrowser": true,
+      "launchUrl": "swagger",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}
+```
+
+## Stopping the Server
+
+Press `Ctrl+C` in the terminal where `dotnet run` is active. The process will shut down gracefully.
+
+<Warning>
+  LibraryService API uses an **in-memory EF Core database**. All data — libraries, books, and any changes you make during a session — is permanently lost when the server stops. There is no persistent storage. Each `dotnet run` starts with a completely fresh, empty database.
+</Warning>
+
+## Trusting the Development HTTPS Certificate
+
+<Warning>
+  The HTTPS endpoint (`https://localhost:7098`) is served using a self-signed ASP.NET Core development certificate. If your browser or curl reports a TLS/SSL error, run the following command once to install and trust the certificate on your machine:
+
+  ```bash
+  dotnet dev-certs https --trust
+  ```
+
+  On macOS and Windows this will prompt for administrator credentials. On Linux, trust must be configured manually per browser/tool. After trusting, restart the server and retry.
+</Warning>

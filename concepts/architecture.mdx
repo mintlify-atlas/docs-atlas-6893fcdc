@@ -1,0 +1,208 @@
+---
+title: "LibraryService API Architecture and Request Pipeline"
+sidebarTitle: "Architecture"
+description: "How LibraryService API is structured: controllers delegate to service interfaces, which query EF Core — keeping business logic separate from transport."
+---
+
+LibraryService API follows a classic three-layer architecture. Incoming HTTP traffic hits the **controller layer**, which owns routing, input binding, and HTTP response shaping. Controllers never touch the database directly — instead they call methods on **service interfaces**, keeping business logic portable and testable. The service implementations talk exclusively to the **data layer**: `LibraryContext`, an EF Core `DbContext` backed by an in-memory database. Each layer has one job, and dependencies only point downward.
+
+---
+
+## Layer overview
+
+<CardGroup cols={3}>
+  <Card icon="server" title="Controllers">
+    `LibrariesController` and `BooksController` handle HTTP routing, bind route parameters and request bodies, and return typed `ActionResult` responses (`Ok`, `Created`, `NotFound`, `NoContent`). They contain no query logic.
+  </Card>
+  <Card icon="gear" title="Services">
+    `ILibrariesService` and `IBooksService` define the contracts; `LibrariesService` and `BooksService` are the concrete implementations. All EF Core queries and mutations live here, keeping the controllers thin.
+  </Card>
+  <Card icon="database" title="Data Layer">
+    `LibraryContext` (inherits `DbContext`) manages the `Libraries` and `Books` entity sets. The EF Core **InMemory** provider is registered in `Startup.cs`, giving a zero-config, ephemeral database perfect for development and testing.
+  </Card>
+</CardGroup>
+
+---
+
+## Controllers
+
+### LibrariesController
+
+`LibrariesController` is registered at the route `api/libraries` via the `[Route("api/[controller]")]` attribute. It handles the full CRUD surface for library records (GET all, GET by id, POST, PUT) and receives its single dependency — `ILibrariesService` — through constructor injection.
+
+```csharp
+[ApiController]
+[Route("api/[controller]")]
+public class LibrariesController : ControllerBase
+{
+    private readonly ILibrariesService _librariesService;
+
+    public LibrariesController(ILibrariesService librariesService)
+    {
+        _librariesService = librariesService;
+    }
+
+    // ...action methods...
+}
+```
+
+### BooksController
+
+`BooksController` is nested under the library route: `api/libraries/{libraryId}/books`. The `{libraryId}` segment is a required route parameter that scopes all book operations to a specific library. This controller injects **both** service interfaces because book operations may need to verify that the parent library exists.
+
+```csharp
+[ApiController]
+[Route("api/libraries/{libraryId}/[controller]")]
+public class BooksController : ControllerBase
+{
+    private readonly ILibrariesService _librariesService;
+    private readonly IBooksService _booksService;
+
+    public BooksController(IBooksService booksService, ILibrariesService librariesService)
+    {
+        _librariesService = librariesService;
+        _booksService = booksService;
+    }
+
+    // ...action methods...
+}
+```
+
+---
+
+## Services
+
+### Interface / implementation pattern
+
+Each service is expressed as a pair: a **public interface** that declares the contract and a **concrete class** that implements it. Controllers depend only on the interface, which means implementations can be swapped, mocked in tests, or decorated without touching controller code.
+
+**ILibrariesService**
+
+```csharp
+public interface ILibrariesService
+{
+    Task<IEnumerable<Library>> Get(int[] ids);
+
+    Task<Library> Add(Library library);
+
+    Task<Library> Update(Library library);
+
+    Task<bool> Delete(Library library);
+}
+```
+
+**IBooksService**
+
+```csharp
+public interface IBooksService
+{
+    Task<IEnumerable<Book>> Get(int libraryId, int[] ids);
+
+    Task<Book> Add(Book book);
+
+    Task<Book> Update(Book book);
+
+    Task<bool> Delete(Book book);
+}
+```
+
+### Implementation status
+
+`LibrariesService` provides fully working implementations of `Get`, `Add`, `AddRange`, and `Update`. The `Delete` method currently throws `NotImplementedException` and is left as a challenge task to complete.
+
+`BooksService` stubs **all** four methods (`Get`, `Add`, `Update`, `Delete`) with `throw new NotImplementedException()`. Implementing the book operations — including scoping queries by `libraryId` and wiring the results back through `BooksController` — is the primary challenge exercise this project is designed around.
+
+---
+
+## Request flow
+
+<Steps>
+  <Step title="HTTP request arrives">
+    ASP.NET Core's routing middleware matches the incoming URL against the registered controller routes (e.g., `GET api/libraries/5/books`) and selects the target action method.
+  </Step>
+  <Step title="Controller action is invoked">
+    The framework binds route segments (`libraryId`), query strings, and JSON request bodies to the action's parameters. The action method body begins executing.
+  </Step>
+  <Step title="Controller calls service">
+    The action delegates work to the injected service interface — for example, `_booksService.Get(libraryId, ids)` — passing only the data it has extracted from the HTTP context.
+  </Step>
+  <Step title="Service queries LibraryContext">
+    The service implementation uses LINQ and EF Core extension methods (`AsQueryable`, `Where`, `ToListAsync`, `AddAsync`, `SaveChangesAsync`, etc.) against the `LibraryContext` DbSets to read or mutate data.
+  </Step>
+  <Step title="EF Core executes against in-memory database">
+    EF Core translates the LINQ expression tree into an in-memory operation against the `"librarydb"` store registered in `Startup.cs`. No SQL is generated; results are returned as tracked entity objects.
+  </Step>
+  <Step title="Result flows back to the caller">
+    The service returns the entity (or a boolean for delete). The controller wraps it in the appropriate `ActionResult` helper — `Ok(entity)`, `Created(...)`, `NotFound()`, or `NoContent()` — and ASP.NET Core serializes it to JSON for the HTTP response.
+  </Step>
+</Steps>
+
+---
+
+## Startup configuration
+
+`Startup.cs` is the central composition root for the application. It is split into two methods:
+
+### ConfigureServices
+
+`ConfigureServices` runs at application startup and populates the DI container:
+
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    // Service layer — transient: new instance per resolution
+    services.AddTransient<ILibrariesService, LibrariesService>();
+    services.AddTransient<IBooksService,     BooksService>();
+
+    // Data layer — scoped by EF Core convention
+    services.AddDbContext<LibraryContext>(options =>
+        options.UseInMemoryDatabase("librarydb"));
+
+    // MVC / Web API
+    services.AddControllers();
+
+    // Swagger / OpenAPI
+    services.AddSwaggerGen(c =>
+    {
+        c.SwaggerDoc("v1", new OpenApiInfo
+        {
+            Title       = "LibraryService API",
+            Version     = "v1",
+            Description = "A simple example ASP.NET Core Web API for LibraryService"
+        });
+    });
+}
+```
+
+- `AddTransient<ILibrariesService, LibrariesService>()` and `AddTransient<IBooksService, BooksService>()` register the service pairs so controllers can receive them by interface.
+- `AddDbContext<LibraryContext>` registers the context with the InMemory provider under the name `"librarydb"`.
+- `AddControllers()` scans for `[ApiController]` classes and registers them with the routing system.
+- `AddSwaggerGen` generates an OpenAPI v3 document from controller metadata.
+
+### Configure
+
+`Configure` wires the HTTP middleware pipeline at startup:
+
+```csharp
+public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
+{
+    if (env.IsDevelopment())
+    {
+        app.UseDeveloperExceptionPage();
+        app.UseSwagger();
+        app.UseSwaggerUI(c =>
+        {
+            c.SwaggerEndpoint("/swagger/v1/swagger.json", "LibraryService API v1");
+        });
+    }
+
+    app.UseRouting();
+
+    app.UseEndpoints(endpoints =>
+    {
+        endpoints.MapControllers();
+    });
+}
+```
+
+In development mode the developer exception page is enabled, and Swagger UI is served at `/swagger`. `UseRouting` + `MapControllers` connects URL matching to controller actions for all environments.

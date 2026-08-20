@@ -1,0 +1,66 @@
+---
+title: "LibraryService API: REST API for Library Management"
+sidebarTitle: "Introduction"
+description: "LibraryService API is an ASP.NET Core 6 Web API providing CRUD endpoints for libraries and books, backed by Entity Framework Core."
+---
+
+LibraryService API is a RESTful Web API built with **ASP.NET Core 6** that exposes endpoints for creating, reading, updating, and deleting libraries and the books they contain. It uses **Entity Framework Core 6** with the in-memory provider for zero-configuration data persistence, **Swashbuckle** for interactive Swagger/OpenAPI documentation, and **Newtonsoft.Json** for consistent JSON property name mapping. The project ships with a full integration test suite built on xUnit and `WebApplicationFactory`, making it straightforward to validate behaviour end-to-end without standing up an external database.
+
+## What is LibraryService API?
+
+LibraryService API manages two first-class resources:
+
+- **Library** — represents a physical or logical library. Each library has an `id`, a `name`, and a `location` (street address or description).
+- **Book** — represents a book that belongs to exactly one library. Each book has an `id`, a `name`, a `category`, and a `libraryId` foreign key that links it to its parent library.
+
+Books are modelled as a **nested resource under libraries**. All book endpoints are scoped beneath the library they belong to, for example `api/libraries/{libraryId}/books`. This hierarchy is enforced in both the routing (`BooksController` carries the route prefix `api/libraries/{libraryId}/[controller]`) and the data model (`Book` holds a `LibraryId` property and an EF Core navigation property back to its `Library`). Requests that reference a non-existent `libraryId` receive a `404 Not Found` response.
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card icon="arrows-rotate" title="RESTful CRUD">
+    Full Create, Read, Update, and Delete operations for libraries. Books support POST (add to library) and GET (list by library). All endpoints follow standard HTTP semantics and status codes.
+  </Card>
+  <Card icon="sitemap" title="Nested Book Management">
+    Books are always accessed through their parent library (`api/libraries/{libraryId}/books`), keeping the API surface intuitive and the ownership relationship explicit.
+  </Card>
+  <Card icon="database" title="EF Core InMemory Database">
+    `LibraryContext` uses the `Microsoft.EntityFrameworkCore.InMemory` provider registered as `"librarydb"`. No external database or connection string is required — the API starts instantly in any environment.
+  </Card>
+  <Card icon="file-code" title="Swagger UI">
+    Swashbuckle generates an OpenAPI v3 specification and serves an interactive Swagger UI at `/swagger` when the application runs in the `Development` environment. The browser opens directly to the Swagger UI on launch.
+  </Card>
+  <Card icon="plug" title="Dependency Injection">
+    `ILibrariesService` and `IBooksService` are registered as transient services in `Startup.ConfigureServices`. Controllers declare their dependencies through constructor injection, keeping business logic decoupled from HTTP concerns.
+  </Card>
+  <Card icon="flask" title="Integration Test Suite">
+    An xUnit project uses `WebApplicationFactory<Program>` to spin up a real in-process test server backed by a SQLite in-memory database. Tests cover POST, GET, and DELETE scenarios including 404 edge cases.
+  </Card>
+</CardGroup>
+
+## Project Structure
+
+The project lives inside the `HackerRank1/` directory (compiled as `LibraryService.WebAPI`). The main directories and files are:
+
+| Path | Purpose |
+|---|---|
+| `Controllers/` | ASP.NET Core API controllers. `LibrariesController` handles GET, POST, PUT, and DELETE on `api/libraries`. `BooksController` handles POST and GET on `api/libraries/{libraryId}/books`. Controllers depend on service interfaces injected via the constructor. |
+| `Services/` | Business-logic layer. `LibrariesService` and `BooksService` each implement a corresponding interface (`ILibrariesService`, `IBooksService`) and interact with `LibraryContext` directly via EF Core. |
+| `Data/` | Contains `LibraryContext` (the EF Core `DbContext`) and the two entity classes: `Library` and `Book`. `LibraryContext` exposes `DbSet<Library>` and `DbSet<Book>` properties. |
+| `DTO/` | Data Transfer Objects used for JSON deserialization. `LibraryForm` and `BookForm` each use `Newtonsoft.Json` `[JsonProperty]` attributes to map camelCase JSON keys (`"id"`, `"name"`, `"location"`, `"category"`, `"libraryId"`) to C# properties. |
+| `Startup.cs` | Wires the application together. Registers `ILibrariesService`, `IBooksService`, `LibraryContext` (InMemory), MVC controllers, and Swashbuckle in `ConfigureServices`. Enables the Developer Exception Page, Swagger middleware, routing, and endpoint mapping in `Configure`. |
+| `Program.cs` | Entry point. Calls `Host.CreateDefaultBuilder` and sets `Startup` as the web host configuration class. |
+
+## Technology Stack
+
+| Component | Technology | Notes |
+|---|---|---|
+| Web Framework | ASP.NET Core 6 | .NET 6 LTS; controllers use `[ApiController]` and attribute routing |
+| ORM | Entity Framework Core 6 | `Microsoft.EntityFrameworkCore.InMemory` provider; zero-config, no migrations needed |
+| API Docs | Swashbuckle (Swagger) | `Swashbuckle.AspNetCore` 6.5.0; Swagger UI served at `/swagger` in Development |
+| Serialization | Newtonsoft.Json | `Newtonsoft.Json` 13.0.3; `[JsonProperty]` attributes on DTO classes control JSON key names |
+| Testing | xUnit + WebApplicationFactory | Integration tests in `LibraryService.Integration.Test`; SQLite in-memory replaces the EF Core InMemory provider during test runs |
+
+<Note>
+  The in-memory database resets completely on every application restart. All libraries and books created during a session are lost when the process stops. This provider is intended for **development and testing only** — it is not suitable for production environments that require data persistence.
+</Note>
