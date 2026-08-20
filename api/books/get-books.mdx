@@ -1,7 +1,7 @@
 ---
-title: "GET /api/libraries/{libraryId}/books — List Books in a Library"
-sidebarTitle: "GET /books"
-description: "Retrieve all books belonging to a specific library. Returns 200 OK with a JSON array of Book objects, or 404 if the library does not exist."
+title: "List Books in a Library | LibraryService API"
+sidebarTitle: "List Books"
+description: "Retrieve all books for a specific library. Returns 200 OK with a JSON array of Book objects, or 404 Not Found if the library does not exist."
 ---
 
 Books in LibraryService are always scoped to a parent library — there is no global books collection. This endpoint retrieves every book that belongs to the library identified by `{libraryId}`. If the library exists but contains no books, the response is `200 OK` with an empty array. If no library with that ID exists, the service returns `404 Not Found`.
@@ -11,7 +11,7 @@ Books in LibraryService are always scoped to a parent library — there is no gl
 | | |
 |---|---|
 | **Method** | `GET` |
-| **Path** | `api/libraries/{libraryId}/books` |
+| **Path** | `/api/libraries/{libraryId}/books` |
 
 ## Path Parameters
 
@@ -100,7 +100,7 @@ The integration test `TestGetBooks_Ok_NotFound` (in `LibraryService.Integration.
 | Library does not exist | No library seeded for ID 31232 | `404 Not Found` | — |
 
 ```csharp
-// Excerpt from TestGetBooks_Ok_NotFound
+// Excerpt from TestGetBooks_Ok_NotFound (class IntegrationTests)
 var response1 = await Client.GetAsync($"/api/libraries/2/books");
 response1.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
 var books = JsonConvert.DeserializeObject<IEnumerable<Book>>(

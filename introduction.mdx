@@ -1,7 +1,7 @@
 ---
 title: "LibraryService API: REST API for Library Management"
 sidebarTitle: "Introduction"
-description: "LibraryService API is an ASP.NET Core 6 Web API providing CRUD endpoints for libraries and books, backed by Entity Framework Core."
+description: "LibraryService API is an ASP.NET Core 6 Web API with CRUD endpoints for libraries and books, backed by Entity Framework Core 6 and an in-memory database."
 ---
 
 LibraryService API is a RESTful Web API built with **ASP.NET Core 6** that exposes endpoints for creating, reading, updating, and deleting libraries and the books they contain. It uses **Entity Framework Core 6** with the in-memory provider for zero-configuration data persistence, **Swashbuckle** for interactive Swagger/OpenAPI documentation, and **Newtonsoft.Json** for consistent JSON property name mapping. The project ships with a full integration test suite built on xUnit and `WebApplicationFactory`, making it straightforward to validate behaviour end-to-end without standing up an external database.
@@ -47,7 +47,7 @@ The project lives inside the `HackerRank1/` directory (compiled as `LibraryServi
 | `Controllers/` | ASP.NET Core API controllers. `LibrariesController` handles GET, POST, PUT, and DELETE on `api/libraries`. `BooksController` handles POST and GET on `api/libraries/{libraryId}/books`. Controllers depend on service interfaces injected via the constructor. |
 | `Services/` | Business-logic layer. `LibrariesService` and `BooksService` each implement a corresponding interface (`ILibrariesService`, `IBooksService`) and interact with `LibraryContext` directly via EF Core. |
 | `Data/` | Contains `LibraryContext` (the EF Core `DbContext`) and the two entity classes: `Library` and `Book`. `LibraryContext` exposes `DbSet<Library>` and `DbSet<Book>` properties. |
-| `DTO/` | Data Transfer Objects used for JSON deserialization. `LibraryForm` and `BookForm` each use `Newtonsoft.Json` `[JsonProperty]` attributes to map camelCase JSON keys (`"id"`, `"name"`, `"location"`, `"category"`, `"libraryId"`) to C# properties. |
+| `DTO/` | Data Transfer Objects used for JSON deserialization. `LibraryForm` and `BookForm` each use Newtonsoft.Json `[JsonProperty]` attributes to map camelCase JSON keys (`"id"`, `"name"`, `"location"`, `"category"`, `"libraryId"`) to C# properties. |
 | `Startup.cs` | Wires the application together. Registers `ILibrariesService`, `IBooksService`, `LibraryContext` (InMemory), MVC controllers, and Swashbuckle in `ConfigureServices`. Enables the Developer Exception Page, Swagger middleware, routing, and endpoint mapping in `Configure`. |
 | `Program.cs` | Entry point. Calls `Host.CreateDefaultBuilder` and sets `Startup` as the web host configuration class. |
 

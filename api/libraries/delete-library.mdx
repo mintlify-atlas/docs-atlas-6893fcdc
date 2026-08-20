@@ -1,10 +1,14 @@
 ---
 title: "DELETE /api/libraries/{libraryId} — Delete a Library"
-sidebarTitle: "DELETE /api/libraries/{id}"
-description: "Delete a Library by ID. Returns 204 No Content on success, or 404 Not Found when the library does not exist."
+sidebarTitle: "Delete Library"
+description: "Delete an existing Library by its integer ID. This endpoint is a stub pending implementation. Returns 204 No Content on success, or 404 Not Found."
 ---
 
-This endpoint removes the specified library from the in-memory database. If a library with the given `{libraryId}` is found, it is deleted and `204 No Content` is returned. If no matching record exists, the endpoint returns `404 Not Found`.
+This endpoint is intended to remove the specified library from the in-memory database. If a library with the given `{libraryId}` is found, it should be deleted and `204 No Content` returned. If no matching record exists, the endpoint should return `404 Not Found`.
+
+<Warning>
+  The `DELETE` handler in `LibrariesController` is currently a **stub — it has not yet been implemented**. The controller file contains only the comment `// Implement the DELETE method below` with no method body. The `LibrariesService.Delete` method also throws `NotImplementedException`. Calling this route will result in a runtime error until both the controller action and the service method are completed.
+</Warning>
 
 ## Endpoint
 
@@ -40,13 +44,7 @@ The library was found and successfully deleted. No response body is returned.
 
 No library with the supplied `libraryId` exists in the database. No response body is required.
 
----
-
 ## Implementation status
-
-<Warning>
-  The `DELETE` handler in `LibrariesController` is currently a **stub — it has not yet been implemented**. The controller comment reads `// Implement the DELETE method below` and no method body exists. The `LibrariesService.Delete` method also throws `NotImplementedException`.
-</Warning>
 
 The README specifies the following behaviour for the completed implementation:
 
@@ -55,9 +53,10 @@ The README specifies the following behaviour for the completed implementation:
 - Call `Delete` on the service layer to remove the entity.
 - Return `204 No Content` on success.
 
-### Expected implementation
+### Expected controller implementation
 
 ```csharp
+// LibrariesController.cs
 [HttpDelete("{libraryId}")]
 public async Task<IActionResult> Delete(int libraryId)
 {
@@ -70,12 +69,12 @@ public async Task<IActionResult> Delete(int libraryId)
 }
 ```
 
-### Expected service method
+### Current service stub
 
-Once implemented, `ILibrariesService.Delete(Library library)` should remove the entity from the `Libraries` DbSet and persist the change:
+The `Delete` method exists in `LibraryService` but throws `NotImplementedException`:
 
 ```csharp
-// LibraryService.cs — Delete implementation (stub)
+// LibraryService.cs — Delete stub (not yet implemented)
 public async Task<bool> Delete(Library library)
 {
     // Complete the implementation
@@ -83,7 +82,7 @@ public async Task<bool> Delete(Library library)
 }
 ```
 
-The completed version is expected to follow the pattern established by the other write methods:
+The completed version should follow the pattern established by the other write methods:
 
 ```csharp
 public async Task<bool> Delete(Library library)
@@ -95,5 +94,5 @@ public async Task<bool> Delete(Library library)
 ```
 
 <Note>
-  The integration test suite includes `TestDeleteLibrary`, which validates this exact end-to-end behaviour: it expects a `204 No Content` response when deleting an existing library and a `404 Not Found` response when the library does not exist. Both the controller stub and the service stub must be completed before this test will pass.
+  The integration test suite includes `TestDeleteLibrary`, which validates this end-to-end behaviour: it expects a `204 No Content` response when deleting an existing library and a `404 Not Found` response when the library does not exist. Both the controller stub and the service stub must be completed before this test will pass.
 </Note>

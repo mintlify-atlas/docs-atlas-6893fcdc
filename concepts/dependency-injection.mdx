@@ -1,5 +1,5 @@
 ---
-title: "Dependency Injection in LibraryService API"
+title: "How Dependency Injection Works in LibraryService API"
 sidebarTitle: "Dependency Injection"
 description: "LibraryService API uses ASP.NET Core's built-in DI container to wire controllers, services, and DbContext — learn the registration patterns used."
 ---
@@ -15,21 +15,20 @@ All registrations live in the `ConfigureServices` method in `Startup.cs`. The co
 ```csharp
 public void ConfigureServices(IServiceCollection services)
 {
-    // Add support for Dependency Injection for internal services
-    services.AddTransient<ILibrariesService, LibrariesService>();
-    services.AddTransient<IBooksService,     BooksService>();
+    // Add support for Dependency Injection for internal services (BooksService and LibrariesService)
+    services.AddTransient<ILibrariesService,  LibrariesService>();
+    services.AddTransient<IBooksService,  BooksService>();
 
-    services.AddDbContext<LibraryContext>(options =>
-        options.UseInMemoryDatabase("librarydb"));
-
+    services.AddDbContext<LibraryContext>(options => options.UseInMemoryDatabase("librarydb"));
     services.AddControllers();
 
+    // Add Swagger generation
     services.AddSwaggerGen(c =>
     {
         c.SwaggerDoc("v1", new OpenApiInfo
         {
-            Title       = "LibraryService API",
-            Version     = "v1",
+            Title = "LibraryService API",
+            Version = "v1",
             Description = "A simple example ASP.NET Core Web API for LibraryService"
         });
     });

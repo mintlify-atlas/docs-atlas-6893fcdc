@@ -150,24 +150,20 @@ public interface IBooksService
 ```csharp
 public void ConfigureServices(IServiceCollection services)
 {
-    // Service layer — transient: new instance per resolution
-    services.AddTransient<ILibrariesService, LibrariesService>();
-    services.AddTransient<IBooksService,     BooksService>();
+    // Add support for Dependency Injection for internal services (BooksService and LibrariesService)
+    services.AddTransient<ILibrariesService,  LibrariesService>();
+    services.AddTransient<IBooksService,  BooksService>();
 
-    // Data layer — scoped by EF Core convention
-    services.AddDbContext<LibraryContext>(options =>
-        options.UseInMemoryDatabase("librarydb"));
-
-    // MVC / Web API
+    services.AddDbContext<LibraryContext>(options => options.UseInMemoryDatabase("librarydb"));
     services.AddControllers();
 
-    // Swagger / OpenAPI
+    // Add Swagger generation
     services.AddSwaggerGen(c =>
     {
         c.SwaggerDoc("v1", new OpenApiInfo
         {
-            Title       = "LibraryService API",
-            Version     = "v1",
+            Title = "LibraryService API",
+            Version = "v1",
             Description = "A simple example ASP.NET Core Web API for LibraryService"
         });
     });

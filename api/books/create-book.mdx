@@ -1,7 +1,7 @@
 ---
-title: "POST /api/libraries/{libraryId}/books — Add a Book to a Library"
-sidebarTitle: "POST /books"
-description: "Add a new Book to a library. Returns 201 Created with the new Book object, or 404 Not Found if the parent library does not exist."
+title: "Add a Book to a Library | LibraryService API"
+sidebarTitle: "Create Book"
+description: "Add a new book to a library. Returns 201 Created with the saved Book object on success, or 404 Not Found when the parent library does not exist."
 ---
 
 This endpoint adds a new book to the library identified by `{libraryId}`. Because books are always scoped to a parent library, the library must exist before a book can be added to it. The book's `libraryId` field is automatically set to the value of the `{libraryId}` path parameter by the controller — any `libraryId` value supplied in the request body is ignored and overridden.
@@ -11,7 +11,7 @@ This endpoint adds a new book to the library identified by `{libraryId}`. Becaus
 | | |
 |---|---|
 | **Method** | `POST` |
-| **Path** | `api/libraries/{libraryId}/books` |
+| **Path** | `/api/libraries/{libraryId}/books` |
 
 ## Path Parameters
 
@@ -45,7 +45,9 @@ public class BookForm
 }
 ```
 
-> **Note:** The `id` field in the request body is ignored — the database assigns the ID on insert. The `libraryId` field in the body is overridden by the `{libraryId}` path parameter.
+<Note>
+  The `id` field in the request body is ignored — the database assigns the ID on insert. The `libraryId` field in the body is overridden by the `{libraryId}` path parameter.
+</Note>
 
 ### Example Request Body
 
@@ -73,8 +75,6 @@ curl -X POST https://localhost:7098/api/libraries/5/books \
 ### 201 Created
 
 Returned when the library exists and the book is successfully persisted. The response body is the newly created Book object, including the database-assigned `id` and the resolved `libraryId`.
-
-**Response fields:**
 
 <ResponseField name="id" type="integer">
   The auto-generated primary key assigned to the new book by the database.
@@ -130,7 +130,7 @@ The integration test `TestAddBook_Ok_GetBook_NotFound` (in `LibraryService.Integ
 | Library does not exist (ID 100) | Valid `BookForm` with `Name = "Test book 2"` | `404 Not Found` |
 
 ```csharp
-// Excerpt from TestAddBook_Ok_GetBook_NotFound
+// Excerpt from TestAddBook_Ok_GetBook_NotFound (class IntegrationTests)
 var bookForm = new BookForm { Name = "Test book 1" };
 
 var response1 = await Client.PostAsync($"/api/libraries/1/books",

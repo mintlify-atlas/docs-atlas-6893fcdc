@@ -1,7 +1,7 @@
 ---
-title: "GET /api/libraries — List All Libraries"
-sidebarTitle: "GET /api/libraries"
-description: "Retrieve the complete list of all libraries. Returns 200 OK with a JSON array of Library objects, or an empty array if none exist."
+title: "GET /api/libraries — List All Libraries in the Store"
+sidebarTitle: "List Libraries"
+description: "Retrieve every Library record from the in-memory database. Returns 200 OK with a JSON array of Library objects, or an empty array when no records exist."
 ---
 
 This endpoint returns every Library record currently stored in the in-memory database. Because the application uses an EF Core in-memory provider, the dataset is scoped to the lifetime of the running process — no records persist across restarts. If no libraries have been created yet, the response is an empty JSON array.

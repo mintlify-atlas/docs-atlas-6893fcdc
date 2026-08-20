@@ -1,7 +1,7 @@
 ---
-title: "Run LibraryService API Locally on .NET 6"
+title: "Run LibraryService API Locally Using the .NET 6 SDK"
 sidebarTitle: "Running Locally"
-description: "Step-by-step guide to cloning, building, and running LibraryService API on your local machine with .NET 6 SDK."
+description: "Step-by-step guide to cloning, building, and running the LibraryService API on your local machine using the .NET 6 SDK and Swagger UI."
 ---
 
 By the end of this guide you will have a fully running local instance of LibraryService API — an ASP.NET Core 6 Web API for managing libraries and books. You'll be able to explore every endpoint interactively through the built-in Swagger UI and send requests with curl or any HTTP client of your choice.
@@ -26,14 +26,14 @@ Before you begin, make sure the following tools are installed on your machine:
     ```
   </Step>
 
-  <Step title="Restore and build">
-    Clean any previous build artifacts, restore NuGet packages, and compile the solution:
+  <Step title="Build the solution">
+    Clean any previous build artifacts and compile the solution:
 
     ```bash
-    dotnet clean && dotnet restore && dotnet build
+    dotnet clean && dotnet build
     ```
 
-    A successful build will print `Build succeeded` with zero errors. NuGet packages — including `Microsoft.EntityFrameworkCore.InMemory`, `Swashbuckle.AspNetCore`, and `Newtonsoft.Json` — are downloaded automatically during restore.
+    A successful build will print `Build succeeded` with zero errors. NuGet packages — including `Microsoft.EntityFrameworkCore.InMemory`, `Swashbuckle.AspNetCore`, and `Newtonsoft.Json` — are downloaded automatically during the build restore step.
   </Step>
 
   <Step title="Run the API">
@@ -113,12 +113,12 @@ In **Production** mode, both the developer exception page and Swagger UI are **d
 
 ### Launch profiles
 
-The `launchSettings.json` file defines two profiles:
+The `launchSettings.json` file defines two profiles. The `HackerRank1` profile is used when running with `dotnet run` and binds to both HTTPS and HTTP ports. The `IIS Express` profile is used by Visual Studio's built-in web server and uses different ports managed by IIS Express.
 
 | Profile | Application URL | Environment |
 |---------|----------------|-------------|
 | `HackerRank1` | `https://localhost:7098` / `http://localhost:5219` | `Development` |
-| `IIS Express` | `https://localhost:7098` / `http://localhost:5219` | `Development` |
+| `IIS Express` | `http://localhost:27625` / `https://localhost:44318` | `Development` |
 
 The full `launchSettings.json` for reference:
 

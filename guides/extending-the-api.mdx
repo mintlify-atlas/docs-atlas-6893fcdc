@@ -1,5 +1,5 @@
 ---
-title: "Extend LibraryService API with New Endpoints"
+title: "Extend LibraryService API with New Resource Endpoints"
 sidebarTitle: "Extending the API"
 description: "Learn how to complete the stub methods and add new endpoints to LibraryService API by following the existing controller and service patterns."
 ---
@@ -60,8 +60,10 @@ LibraryService API ships with a number of **intentional stub methods** — servi
     After `SaveChangesAsync()`, EF Core populates `book.Id` with the value assigned by the database, so the caller receives the fully hydrated entity.
   </Step>
 
-  <Step title="Implement BooksService.Delete">
-    **Stub**:
+  <Step title="Implement BooksService.Update and BooksService.Delete">
+    Both `Update` and `Delete` are stubs in `BooksService`. `Delete` is required by the integration tests; `Update` follows the same EF Core pattern.
+
+    **`Delete` stub**:
 
     ```csharp
     public async Task<bool> Delete(Book book)
@@ -71,7 +73,7 @@ LibraryService API ships with a number of **intentional stub methods** — servi
     }
     ```
 
-    **Completed implementation** — remove the tracked entity and commit:
+    **Completed `Delete` implementation** — remove the tracked entity and commit:
 
     ```csharp
     public async Task<bool> Delete(Book book)
@@ -83,6 +85,22 @@ LibraryService API ships with a number of **intentional stub methods** — servi
     ```
 
     Note that `Remove` is synchronous — it marks the entity as `Deleted` in the change tracker. The actual `DELETE` SQL is issued only when `SaveChangesAsync()` is called.
+
+    **Completed `Update` implementation** — mirrors the `LibrariesService.Update` pattern:
+
+    ```csharp
+    public async Task<Book> Update(Book book)
+    {
+        var existing = await _libraryContext.Books.SingleAsync(x => x.Id == book.Id);
+        existing.Name = book.Name;
+        existing.Category = book.Category;
+        existing.LibraryId = book.LibraryId;
+
+        _libraryContext.Books.Update(existing);
+        await _libraryContext.SaveChangesAsync();
+        return book;
+    }
+    ```
   </Step>
 
   <Step title="Implement LibrariesService.Delete">
@@ -146,25 +164,34 @@ LibraryService API ships with a number of **intentional stub methods** — servi
     }
     ```
 
-    **Completed POST action** — adds a book to a library and returns 201 Created, or 404 if the library does not exist:
+    **Completed POST action** — accepts a `BookForm` request body, adds a book to a library, and returns 201 Created, or 404 if the library does not exist:
 
     ```csharp
     [HttpPost]
-    public async Task<IActionResult> AddBook(int libraryId, Book book)
+    public async Task<IActionResult> AddBook(int libraryId, BookForm bookForm)
     {
         var library = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
         if (library == null)
             return NotFound();
 
-        book.LibraryId = libraryId;
+        var book = new Book
+        {
+            Name = bookForm.Name,
+            Category = bookForm.Category,
+            LibraryId = libraryId
+        };
         var created = await _booksService.Add(book);
         return StatusCode(StatusCodes.Status201Created, created);
     }
     ```
+
+    <Note>
+      The POST body uses the `BookForm` DTO (defined in `HackerRank1/DTO/BookForm.cs`) which exposes `Id`, `Name`, `Category`, and `LibraryId` as JSON-serialised fields. The `LibraryId` is always taken from the route parameter, not from the body.
+    </Note>
   </Step>
 
   <Step title="Implement LibrariesController DELETE">
-    The `LibrariesController` comment reads `// Implement the DELETE method below`. Model the implementation on the existing `Update` action — look up the resource first, return 404 if absent, otherwise perform the operation and return 204:
+    The `LibrariesController` comment reads `// Implement the DELETE method below`. Model the implementation on the existing `Update` action — look up the resource first, return 404 if absent, otherwise perform the operation and return 204.
 
     **Existing Update pattern** (for reference):
 
@@ -269,7 +296,7 @@ Once you are comfortable with the existing patterns, follow these steps to add a
 
 4. **Register the new service in `Startup.ConfigureServices`**
 
-   Open `HackerRank1/Startup.cs` and add a `AddTransient` registration alongside the existing ones:
+   Open `HackerRank1/Startup.cs` and add an `AddTransient` registration alongside the existing ones:
 
    ```csharp
    public void ConfigureServices(IServiceCollection services)
@@ -300,7 +327,7 @@ Once you are comfortable with the existing patterns, follow these steps to add a
 
 6. **Inject the service via constructor**
 
-   Declare a private readonly field and accept the service through the constructor — ASP.NET Core's DI container will resolve it automatically:
+   Declare private readonly fields and accept the services through the constructor — ASP.NET Core's DI container will resolve them automatically:
 
    ```csharp
    private readonly IAuthorsService _authorsService;
@@ -370,5 +397,5 @@ All controllers in LibraryService API follow a consistent set of HTTP status cod
 | **404 Not Found** | The resource identified by the given ID does not exist in the database |
 
 <Tip>
-  Run `dotnet test` after every change to make sure the integration tests still pass. The three existing tests in `IntegrationTests.cs` act as a regression safety net — a failing test immediately tells you which HTTP contract you have broken and exactly what status code was returned versus what was expected.
+  Run `dotnet restore && dotnet build && dotnet test` after every change to make sure the integration tests still pass. The three existing tests in `IntegrationTests.cs` act as a regression safety net — a failing test immediately tells you which HTTP contract you have broken and exactly what status code was returned versus what was expected.
 </Tip>

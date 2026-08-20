@@ -1,5 +1,5 @@
 ---
-title: "Library and Book Data Models: Schema Reference"
+title: "Library and Book Data Models: Fields and Relationships"
 sidebarTitle: "Data Models"
 description: "LibraryService API exposes two core entities — Library and Book — stored via Entity Framework Core. Learn the fields, types, and relationships."
 ---
@@ -93,7 +93,7 @@ When a `Book` is returned by the API it is serialized as:
 
 ## DTO forms
 
-`BookForm` and `LibraryForm` are lightweight Data Transfer Objects (DTOs) used as request bodies for create and update operations. They carry the same data fields as their entity counterparts but are decoupled from the EF Core entity graph — no navigation properties, no `[Key]` attributes — making them safe to bind directly from an HTTP request body without inadvertently exposing internal EF Core state.
+`BookForm` and `LibraryForm` are lightweight Data Transfer Objects (DTOs) defined in the project as decoupled request shapes for create and update operations. They carry the same data fields as their entity counterparts but are intentionally separate from the EF Core entity graph — no navigation properties, no `[Key]` attributes. The current controller implementations bind the `Library` entity directly from request bodies; the DTOs are present as building blocks and are intended to be wired in as the challenge exercises are completed.
 
 Both DTOs use `Newtonsoft.Json`'s `[JsonProperty]` attribute to explicitly map camelCase JSON property names to PascalCase C# properties, ensuring consistent serialization regardless of the global JSON settings configured in the application.
 

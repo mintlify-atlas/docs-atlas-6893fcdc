@@ -1,7 +1,7 @@
 ---
-title: "Run the LibraryService Integration Test Suite"
+title: "Run LibraryService API Integration Tests with xUnit"
 sidebarTitle: "Running Tests"
-description: "Execute LibraryService API's xUnit integration tests using WebApplicationFactory and an in-memory SQLite database — covering books and libraries endpoints."
+description: "Execute LibraryService API's xUnit integration tests using WebApplicationFactory and an in-memory SQLite database, covering books and libraries endpoints."
 ---
 
 The `LibraryService.Integration.Test` project contains a suite of xUnit integration tests that exercise the full HTTP stack of LibraryService API. Each test class uses `WebApplicationFactory<Program>` to spin up a real, in-process ASP.NET Core server — no network port is allocated and no external process is needed. The production EF Core `InMemory` provider is replaced at test startup with a **SQLite in-memory database**, giving tests a relational engine with full schema support. The three test cases cover adding books to libraries, listing books, and deleting libraries with cascading verification.
@@ -23,7 +23,7 @@ The `LibraryService.Integration.Test` project contains a suite of xUnit integrat
     Execute the full test suite with xUnit output logging and a results directory:
 
     ```bash
-    dotnet test --logger xunit --results-directory ./reports/
+    dotnet restore && dotnet build && dotnet test --logger xunit --results-directory ./reports/
     ```
 
     The `--logger xunit` flag emits xUnit-compatible XML output. The `--results-directory` flag controls where those files land. You will see per-test pass/fail results in the terminal as they complete.
@@ -44,7 +44,7 @@ The `LibraryService.Integration.Test` project contains a suite of xUnit integrat
 |------|-------------|
 | `TestAddBook_Ok_GetBook_NotFound` | POSTs a `BookForm` to `/api/libraries/1/books` on a seeded, real library — expects HTTP **201 Created**. POSTs a second book to `/api/libraries/100/books` (a library that does not exist) — expects HTTP **404 Not Found**. |
 | `TestGetBooks_Ok_NotFound` | GETs `/api/libraries/2/books` for a library with zero books — expects **200 OK** and an empty JSON array. GETs `/api/libraries/1/books` after seeding two books there — expects **200 OK** and a list with `Count == 2`. GETs `/api/libraries/31232/books` for a non-existent library — expects **404 Not Found**. |
-| `TestDeleteLibrary` | Creates a library, POSTs a book to it (asserts **201**), DELETEs the library at `/api/libraries/1` (asserts **204 No Content**), then verifies that a subsequent GET of its books returns **404**, and that a second DELETE of the same library also returns **404**. |
+| `TestDeleteLibrary` | Seeds a library, POSTs a book to it (asserts **201**), DELETEs the library at `/api/libraries/1` (asserts **204 No Content**), then verifies that a subsequent GET of its books returns **404**, and that a second DELETE of the same library also returns **404**. |
 
 ## Test Infrastructure
 
@@ -121,34 +121,13 @@ Seeds a book by going **through the HTTP API** (POST), ensuring the full control
 private async Task SeedBook(string bookName, int libraryId)
 {
     var bookForm = new BookForm { Name = bookName };
-    var response = await Client.PostAsync(
+    var response1 = await Client.PostAsync(
         $"/api/libraries/{libraryId}/books",
         new StringContent(
             JsonConvert.SerializeObject(bookForm),
             Encoding.UTF8,
             "application/json"));
 }
-```
-
-### `HttpResponseExtensions.ReadBody<T>()`
-
-A convenience extension method in `LibraryService.Tests.Extensions` that deserialises a JSON response body in one line:
-
-```csharp
-public static class HttpResponseExtensions
-{
-    public static async Task<T> ReadBody<T>(this HttpResponseMessage response)
-    {
-        var content = await response.Content.ReadAsStringAsync();
-        return JsonConvert.DeserializeObject<T>(content);
-    }
-}
-```
-
-Usage example:
-
-```csharp
-var books = await response.ReadBody<IEnumerable<Book>>();
 ```
 
 <Tip>

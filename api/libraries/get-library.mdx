@@ -1,7 +1,7 @@
 ---
 title: "GET /api/libraries/{libraryId} — Get a Library by ID"
-sidebarTitle: "GET /api/libraries/{id}"
-description: "Fetch a single Library by its integer ID. Returns 200 OK with the Library object, or 404 Not Found if the ID does not exist."
+sidebarTitle: "Get Library"
+description: "Fetch a single Library by its unique integer ID. Returns 200 OK with the matching Library object, or 404 Not Found if no record exists for that ID."
 ---
 
 This endpoint looks up a single library by its unique integer ID. The service filters the in-memory database for a record whose `Id` matches the supplied path parameter, then returns the first result. If no matching record is found, the controller responds with `404 Not Found`.
@@ -54,13 +54,7 @@ Returns a single Library object when a record with the given `libraryId` exists.
 
 ### 404 Not Found
 
-Returned when no library with the supplied `libraryId` exists in the database. No response body is required.
-
-#### Example response body
-
-```json
-{}
-```
+Returned when no library with the supplied `libraryId` exists in the database. No response body is returned.
 
 ## Service method
 

@@ -1,6 +1,6 @@
 ---
-title: "PUT /api/libraries/{libraryId} — Update a Library"
-sidebarTitle: "PUT /api/libraries/{id}"
+title: "PUT /api/libraries/{libraryId} — Update an Existing Library"
+sidebarTitle: "Update Library"
 description: "Update the name and location fields of an existing Library by ID. Returns 204 No Content on success, or 404 Not Found if the library does not exist."
 ---
 
@@ -24,6 +24,12 @@ This endpoint replaces the `Name` and `Location` fields of the library identifie
 
 ### Body
 
+The request body must be a JSON object representing a `Library`. The `id` field in the body is used by the service layer to locate and update the tracked entity, and should match the `{libraryId}` path parameter.
+
+<ParamField body="id" type="integer" required>
+  The ID of the library to update. Must match the `{libraryId}` path parameter. Used by the service to locate the record.
+</ParamField>
+
 <ParamField body="name" type="string">
   The new display name for the library.
 </ParamField>
@@ -41,10 +47,6 @@ This endpoint replaces the `Name` and `Location` fields of the library identifie
   "location": "789 New Address, Springfield"
 }
 ```
-
-<Note>
-  The `id` field in the request body is used by the service layer to locate the record to update. The value should match the `{libraryId}` path parameter. The `Id` column itself is never changed.
-</Note>
 
 ### Example
 
